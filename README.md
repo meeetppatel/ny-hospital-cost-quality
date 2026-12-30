@@ -18,10 +18,22 @@ significant at most others. Patient experience is the stronger, cheaper signal.
 *(Figures from the November 2026 automated refresh. This is a live pipeline — see
 the note at the end.)*
 
-**[Interactive dashboard](https://meeetppatel.github.io/ny-hospital-cost-quality/)**
- · [One-page findings memo](docs/findings_memo.md)
- · [Refreshable Excel report](excel/NY_Hospital_Cost_Quality.xlsx)
- · [Tableau version](https://public.tableau.com/app/profile/meet.patel5823/viz/NYHospitalcostquality/Dashboard1)
+## Live dashboard
+
+[![Moving demo of the dashboard: filtering to NYC, hovering a hospital, selecting one and switching to dark mode. Click to open the live version](screenshots/dashboard_demo.gif)](https://meeetppatel.github.io/ny-hospital-cost-quality/)
+
+**[Open the live dashboard](https://meeetppatel.github.io/ny-hospital-cost-quality/)** · [Page code](dashboard/template.html)
+
+It loads this repo's weekly export each time it opens, and falls back to a saved
+copy if that fails. You can filter by region, minimum discharges, condition and
+hospital, click a rating bar or a chart quadrant to cross-filter, and share any
+view by its link. In the December 2026 data, hospitals rated 1–2 stars ran 3.8
+points higher on readmissions vs. expected than those rated 3–4 stars; in NYC
+alone the gap was 12.1 points.
+
+**Start here:** [one-page findings memo](docs/findings_memo.md) · **Also:**
+[refreshable Excel report](excel/NY_Hospital_Cost_Quality.xlsx) ·
+[Tableau version](https://public.tableau.com/app/profile/meet.patel5823/viz/NYHospitalcostquality/Dashboard1)
 
 ## Why I built it
 
@@ -144,6 +156,7 @@ audit_pipeline.py                                 end-to-end pipeline audit
 docs/                                             memo, data-quality doc, analysis, triage log;
                                                   index.html = the published dashboard (GitHub Pages)
 dashboard/                                        dashboard source, build script and tests
+screenshots/                                      dashboard demo GIF
 tableau/, excel/                                  dashboard workbook + refreshable report
 ```
 
