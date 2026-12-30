@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NY hospitals: does price or patient rating signal quality?</title>
+<meta name="description" content="Interactive dashboard of 90 New York hospitals: patient ratings track 30-day readmissions far more than price does. Built by Meet Patel.">
+<meta property="og:title" content="NY hospitals: does price or patient rating signal quality?">
+<meta property="og:description" content="Interactive dashboard on CMS data, fed by a tested dbt + BigQuery pipeline that refreshes weekly.">
+<meta property="og:image" content="https://meeetppatel.github.io/ny-hospital-cost-quality/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script>try{var t=localStorage.getItem("nyh-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<style>
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--fg:#18181b;--muted:#5d6168;--line:#e4e4e8;--soft:#f6f6f8;--accent:#1d4ed8;--accentbg:#e8eeff;--hi:#0f766e;--hibg:#dff2ee;--lo:#c2410c;--lobg:#fbe8de;--mid:#a1a1aa}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0d0f;--card:#17171a;--fg:#ececef;--muted:#a1a1aa;--line:#2b2b30;--soft:#1e1e22;--accent:#8ab4f8;--accentbg:#1c2540;--hi:#2dd4bf;--hibg:#0e2b27;--lo:#fb923c;--lobg:#36200f;--mid:#71717a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0d0f;--card:#17171a;--fg:#ececef;--muted:#a1a1aa;--line:#2b2b30;--soft:#1e1e22;--accent:#8ab4f8;--accentbg:#1c2540;--hi:#2dd4bf;--hibg:#0e2b27;--lo:#fb923c;--lobg:#36200f;--mid:#71717a}}
+.themebtn{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer}
+.themebtn:hover{border-color:var(--muted)}
+.themebtn svg{width:14px;height:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1320px;margin:0 auto;padding:8px 14px 10px;display:grid;gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:0}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-size:19px;font-weight:650;margin:0}
+.take{font-size:13.5px;margin:2px 0 0}
+.meta{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.meta a,.linkbtn{color:var(--accent);background:none;border:0;font:inherit;font-size:12px;cursor:pointer;padding:0;text-decoration:underline}
+.live{display:inline-flex;align-items:center;gap:5px}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--mid);display:inline-block}
+.live.on i{background:#16a34a}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-right:1px solid var(--line);background:transparent;color:var(--fg);padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accentbg);color:var(--accent);font-weight:600}
+label.sl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+select,input[type=search]{font:inherit;font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
+input[type=search]{width:200px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;border-radius:999px;padding:3px 6px 3px 10px;background:var(--accentbg);color:var(--accent);border:0;cursor:pointer;font-family:inherit}
+.chip b{font-weight:700;padding:0 3px}
+.clear{font:inherit;font-size:12px;color:var(--muted);background:none;border:0;text-decoration:underline;cursor:pointer}
+.err{color:var(--lo);font-size:12px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kpi .l{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:6px}
+.kpi .v{font-size:22px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}
+.kpi .w{font-size:12.5px;font-weight:600;margin-left:6px}
+.kpi .c{font-size:12px;color:var(--muted)}
+.pos{color:var(--lo)} .neg{color:var(--hi)}
+.viz{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.5fr);gap:10px}
+.vh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2{font-size:13.5px;font-weight:650;margin:0}
+.hint{font-size:11.5px;color:var(--muted)}
+.plot{position:relative}
+svg text{fill:var(--muted);font-size:11px}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.12);min-width:190px;z-index:2}
+.tip b{display:block;font-size:12.5px;margin-bottom:2px}
+.tip span{color:var(--muted)}
+.legend{display:flex;gap:12px;font-size:11.5px;color:var(--muted);margin-top:2px;flex-wrap:wrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.th{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.sel{font-size:12.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--accentbg);border-radius:8px;padding:5px 8px;margin-bottom:6px}
+.sel b{font-weight:650}
+.scroll{max-height:max(150px,calc(100vh - 560px));overflow:auto;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{position:sticky;top:0;background:var(--card);z-index:1;text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line);padding:0}
+thead th button{width:100%;text-align:inherit;font:inherit;color:inherit;background:none;border:0;padding:6px 8px;cursor:pointer;white-space:nowrap}
+th.num,td.num{text-align:right}
+tbody tr{border-bottom:1px solid var(--line);cursor:pointer}
+tbody tr:hover{background:var(--soft)}
+tbody tr[aria-selected=true]{background:var(--accentbg)}
+td{padding:5px 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.name{white-space:normal;min-width:220px}
+td.name small{color:var(--muted);display:block;font-size:11.5px}
+.cellbar{display:inline-flex;align-items:center;gap:6px}
+.cellbar span{min-width:46px;text-align:right}
+dialog{max-width:640px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);padding:18px 20px}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog h3{margin:14px 0 4px;font-size:13.5px}
+dialog p,dialog li{font-size:13px;margin:4px 0}
+dialog ul{padding-left:1.1em;margin:4px 0}
+.btn{font:inherit;font-size:12.5px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);cursor:pointer}
+@media (max-width:900px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .viz{grid-template-columns:1fr}
+  .scroll{max-height:440px}
+  input[type=search]{width:100%}
+  td.name{min-width:0;white-space:normal}
+  .hide-s{display:none}
+  .cellbar svg{display:none}
+  thead th button{white-space:normal}
+  .cellbar span{min-width:0}
+  td,thead th button{padding-left:5px;padding-right:5px}
+  .kpi .v{font-size:19px}
+  header{align-items:flex-start}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>NY hospitals: does price or patient rating signal quality?</h1>
+    <p class="take" id="take" aria-live="polite"></p>
+  </div>
+  <div class="meta">
+    <span class="live" id="live"><i></i><span id="status">Loading</span></span>
+    <button class="themebtn" id="themeBtn" type="button"></button>
+    <button class="linkbtn" id="aboutBtn" type="button">About &amp; method</button>
+    <a href="https://github.com/meeetppatel/ny-hospital-cost-quality">GitHub</a>
+    <span>Meet Patel</span>
+  </div>
+</header>
+
+<div class="bar" role="group" aria-label="Filters">
+  <div class="seg" id="regionSeg" role="group" aria-label="Region"></div>
+  <label class="sl" for="vol">Min. discharges <select id="vol"></select></label>
+  <label class="sl" for="cond">Readmissions for <select id="cond"></select></label>
+  <input type="search" id="search" list="names" placeholder="Find a hospital" aria-label="Find a hospital" aria-describedby="searchErr" autocomplete="off">
+  <datalist id="names"></datalist>
+  <span id="chips"></span>
+  <span class="err" id="searchErr" aria-live="polite"></span>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="viz">
+  <section class="card" aria-labelledby="bt">
+    <div class="vh"><h2 id="bt">Readmissions by patient rating</h2><span class="hint">Click bars to filter</span></div>
+    <div class="plot" id="bars"></div>
+  </section>
+  <section class="card" aria-labelledby="st">
+    <div class="vh"><h2 id="st">Payment vs. readmissions</h2><span class="hint">Click a quadrant to filter · hover for details</span></div>
+    <div class="plot" id="scatter"></div>
+    <div class="legend"><span><span class="dot" style="background:var(--hi)"></span>Rated 3–4 stars</span><span><span class="dot" style="background:var(--lo)"></span>Rated 1–2 stars</span><span>Dashed lines: regional typical payment / expected readmissions</span></div>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="tt">
+  <div class="th"><h2 id="tt"></h2><button class="btn" id="export" type="button">Export CSV</button></div>
+  <div id="selStrip"></div>
+  <div class="scroll" id="tableWrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+</section>
+</main>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" style="font-size:16px">About this dashboard</h2>
+  <p id="aboutTake"></p>
+  <h3>Definitions</h3>
+  <ul>
+    <li><b>Readmissions vs. expected</b>: CMS's excess readmission ratio for 30-day readmissions, shown as a percent; 0% means as many as expected for that hospital's patients.</li>
+    <li><b>Paid vs. regional typical</b>: Medicare payment per stay (weighted across procedures) compared with the median hospital in the same region, so the wage index doesn't make NYC look expensive.</li>
+    <li><b>Patient rating</b>: HCAHPS patient-survey summary star (1–5).</li>
+    <li><b>Excess readmissions per year</b>: (predicted − expected rate) × discharges, over the 3-year window; partial where CMS hides discharge counts.</li>
+    <li><b>Link (r)</b>: Pearson correlation across hospitals; weak &lt; 0.3, moderate &lt; 0.5. "Significant" means p &lt; 0.05.</li>
+  </ul>
+  <h3>Limits</h3>
+  <ul id="limitList"></ul>
+  <h3>How it was made</h3>
+  <p>CMS data → BigQuery → dbt models with 13 data tests → weekly GitHub Action → this page, which computes every number in your browser from the weekly export. <a href="https://github.com/meeetppatel/ny-hospital-cost-quality">Code</a> · <a href="https://github.com/meeetppatel/ny-hospital-cost-quality/blob/main/docs/findings_memo.md">Findings memo</a> · <a href="https://github.com/meeetppatel/ny-hospital-cost-quality/blob/main/docs/data_quality_findings.md">Data-quality log</a></p>
+  <p id="check" style="color:var(--muted)"></p>
+  <form method="dialog" style="margin-top:12px"><button class="btn" type="submit">Close</button></form>
+</dialog>
+
+<script>
+const SNAP = {"meta":{"saved":"Dec 28, 2026 refresh","periods":"readmissions Jul 2021 to Jun 2024, patient ratings Jan to Dec 2025, Medicare payments Jan to Dec 2024","published":{"star":-0.404,"cost":-0.061,"date":"Nov 2026"}},"rows":[["330202","Kings County Hospital Center","Brooklyn","NYC",902,58663.8,0.9804,2,true,1.0388,0.9175,0.9849,-0.5,1],["330204","Bellevue Hospital Center","New York","NYC",918,57873.26,1.0059,2,true,0.9635,1.0603,1.0496,0.5,3],["330231","Queens Hospital Center","Jamaica","NYC",570,56382.92,1.0119,2,true,1.0623,0.9399,1.0336,0.3,0],["330199","Metropolitan Hospital Center","New York","NYC",45,56067.4,0.977,2,false,null,0.977,null,null,1],["330396","Woodhull Medical & Mental Health Center","Brooklyn","NYC",196,51463.12,1.0247,1,false,1.005,1.0444,null,0.2,1],["330024","Mount Sinai Hospital","New York","NYC",9718,42889.51,0.9057,3,true,0.9637,0.9823,1.0378,-1.5,2],["330240","Harlem Hospital Center","New York","NYC",344,41003.44,1.0424,1,true,1.0423,1.0621,1.0229,0.6,0],["330101","New York-Presbyterian Hospital","New York","NYC",27689,37525.72,0.9051,3,true,0.9382,0.862,0.9423,-43.3,0],["330350","Suny Health Science Center At Brooklyn University","Brooklyn","NYC",403,37374.07,1.0285,2,false,1.072,1.1005,null,0.9,2],["330399","St Barnabas Hospital","Bronx","NYC",395,36821.92,1.0288,2,false,0.9957,1.0618,null,0.2,1],["330270","Hospital For Special Surgery","New York","NYC",3230,36222.62,0.6738,4,false,null,null,null,-17.5,0],["330285","Strong Memorial Hospital","Rochester","Upstate",4088,36175.53,0.9583,2,true,0.9737,0.9771,0.9566,-2.6,1],["330128","Elmhurst Hospital Center","Elmhurst","NYC",1022,35986.98,0.9799,2,true,0.9439,0.9927,0.975,-0.4,2],["330080","Lincoln Medical & Mental Health Center","Bronx","NYC",330,35369.94,0.9806,1,false,0.9764,0.9848,null,-0.1,1],["330127","Jacobi Medical Center","Bronx","NYC",1771,35262.09,1.0097,1,true,1.0469,1.0321,0.9502,0.9,1],["330059","Montefiore Medical Center","Bronx","NYC",9060,33416.87,1.0363,2,true,0.9678,0.9349,1.1556,-1.1,0],["330214","Nyu Langone Hospitals","New York","NYC",26286,32594.1,0.856,3,true,0.8656,0.8765,0.9984,-79.4,0],["330009","Bronxcare Hospital Center","Bronx","NYC",824,32182.89,1.0893,1,true,1.0188,1.1867,1.0624,1.6,0],["330194","Maimonides Medical Center","Brooklyn","NYC",5865,32040.34,1.0896,2,true,1.3011,1.1235,1.0524,28.8,2],["330119","Lenox Hill Hospital","New York","NYC",4039,30150.12,0.9362,2,true,0.936,0.9703,1.0325,-2.8,1],["330234","Westchester Medical Center","Valhalla","Downstate suburbs",4024,29596.86,0.9627,2,true,0.9754,0.9699,1.0326,-1.5,1],["330056","Brooklyn Hospital Center - Downtown Campus","Brooklyn","NYC",714,29531.3,1.0456,2,true,1.0707,1.0833,1.0477,1.3,1],["330233","Brookdale Hospital Medical Center","Brooklyn","NYC",1485,28923.12,1.0123,1,true,0.9243,1.1096,1.0014,0.5,1],["330196","South Brooklyn Health","Brooklyn","NYC",2684,28288.81,1.1079,2,true,1.198,1.0969,1.0566,11.1,0],["330046","Mount Sinai West","New York","NYC",4907,27951.52,1.0312,2,true,0.9633,1.0861,1.1006,4.2,1],["330193","Flushing Hospital Medical Center","Flushing","NYC",1226,27894.24,0.9947,2,true,0.98,0.9631,1.041,-0.7,0],["330013","Albany Medical Center Hospital","Albany","Upstate",5638,27422.37,0.9571,1,true,0.8821,0.8821,1.0227,-5.8,2],["330395","St John's Episcopal Hospital At South Shore","Far Rockaway","NYC",1507,26541.01,1.1635,2,true,1.3274,1.0835,1.0796,5.8,0],["330014","Jamaica Hospital Medical Center","Jamaica","NYC",932,26347.05,1.0579,2,true,1.041,1.1576,1.0111,2.5,0],["330028","Richmond University Medical Center","Staten Island","NYC",1265,26238.24,1.0749,2,true,1.213,1.0046,1.0103,3.9,2],["330106","North Shore University Hospital","Manhasset","Downstate suburbs",12259,25750.05,0.9858,3,true,0.9936,1.0816,1.1017,6.4,0],["330393","Stony Brook University Hospital","Stony Brook","Downstate suburbs",13318,24740.28,0.9278,3,true,0.9432,1.1051,0.9971,0.7,1],["330005","Kaleida Health","Buffalo","Upstate",4764,24079.58,1.0028,3,true,1.0174,1.1166,0.9601,4.7,1],["330055","New York-Presbyterian/Queens","Flushing","NYC",4779,23869.03,0.9386,2,true,0.8723,0.933,1.0095,-9.6,0],["330006","St Joseph's Medical Center","Yonkers","Downstate suburbs",202,23043.16,1.0297,2,false,1.0294,1.0299,null,0.1,1],["330023","Vassar Brothers Medical Center","Poughkeepsie","Upstate",5764,22952.47,1.0495,3,true,1.0978,0.9538,1.0624,3.2,0],["330241","University Hospital S U N Y Health Science Center","Syracuse","Upstate",4413,22620.03,0.9613,3,true,1.0198,1.0055,1.016,0.7,2],["330043","South Shore University  Hospital","Bay Shore","Downstate suburbs",4520,22190.57,0.9896,3,true,1.0444,0.92,1.0114,-2.4,0],["330125","Rochester General Hospital","Rochester","Upstate",2545,22166.21,1.0619,2,true,1.1211,1.0734,1.0895,4.1,1],["330160","Staten Island University Hospital","Staten Island","NYC",7127,22156.82,1.0219,2,true,1.0113,0.9573,1.0993,0.0,2],["330140","St Joseph's Hospital Health Center","Syracuse","Upstate",3097,22143.23,1.0793,3,true,1.173,1.207,1.0356,16.4,0],["330195","Long Island Jewish Medical Center","New Hyde Park","Downstate suburbs",10061,21814.07,1.0239,2,true,1.074,1.0413,1.0591,9.0,0],["330221","Wyckoff Heights Medical Center","Brooklyn","NYC",623,21650.65,0.991,2,true,1.0094,0.9918,0.9989,0.0,2],["330184","Montefiore New Rochelle Hospital","New Rochelle","Downstate suburbs",881,21370.92,1.0318,2,true,1.0581,1.068,1.0453,1.4,0],["330027","Nassau University Medical Center","East Meadow","Downstate suburbs",1442,21192.18,1.0907,1,true,1.1579,1.0712,1.0431,2.0,0],["330219","Erie County Medical Center","Buffalo","Upstate",1263,21155.3,0.9757,2,true,0.9994,1.0676,1.0003,0.5,1],["330169","Mount Sinai Beth Israel","New York","NYC",3089,21084.65,1.0604,2,true,1.1652,0.9982,1.1043,5.7,0],["330136","Mary Imogene Bassett Hospital","Cooperstown","Upstate",1567,20799.92,0.9498,2,true,0.9528,0.9478,0.9637,-2.1,2],["330182","St Francis Hospital, Roslyn","Roslyn","Downstate suburbs",10053,20414.03,0.9459,3,true,1.0659,0.9509,0.9612,-6.7,0],["330198","Mount Sinai South Nassau","Oceanside","Downstate suburbs",5144,19505.28,1.0804,2,true,1.1933,0.9531,0.9921,11.1,1],["330286","Good Samaritan Hospital Medical Center","West Islip","Downstate suburbs",5930,19015.73,0.8888,2,true,0.8916,0.8173,0.9495,-13.0,2],["330394","United Health Services Hospitals, Inc","Binghamton","Upstate",2408,18822.03,0.9843,3,true,1.0215,0.9543,0.99,-0.5,2],["330153","Ellis Hospital","Schenectady","Upstate",1588,18428.37,0.9976,2,true,0.9969,1.0388,1.0539,0.8,1],["330185","John T Mather Memorial Hospital  Of Port Jefferson","Port Jefferson","Downstate suburbs",3485,18182.51,0.9515,4,true,0.9029,0.97,0.9007,-7.0,1],["330057","St Peter's Hospital","Albany","Upstate",4645,17784.21,1.0664,3,true,1.0996,1.0987,0.9804,10.4,0],["330079","Adirondack Medical Center - Saranac Lake","Saranac Lake","Upstate",312,17747.86,0.8923,5,true,1.0194,1.0059,0.953,0.1,3],["330304","White Plains Hospital Center","White Plains","Downstate suburbs",6453,17379.06,0.971,3,true,1.0162,0.9405,1.0159,-1.6,1],["330033","Chenango Memorial Hospital","Norwich","Upstate",128,17138.68,0.9794,4,false,1.006,0.9529,null,0.0,1],["330141","Long Island Community Hospital","Patchogue","Downstate suburbs",2996,16788.59,0.9513,2,true,1.0282,0.9369,1.0125,0.1,2],["330279","Mercy Hospital Of Buffalo","Buffalo","Upstate",2029,16675.76,1.0437,3,true,1.1054,1.0856,1.0231,3.4,1],["330078","Sisters Of Charity Hospital","Buffalo","Upstate",441,16665.85,1.0353,3,true,1.0752,1.0393,0.9914,0.7,1],["330157","Samaritan Medical Center","Watertown","Upstate",807,16429.99,1.0179,3,true,1.0227,0.9927,1.0384,0.4,0],["330126","Garnet Health Medical Center","Middletown","Downstate suburbs",5742,16412.86,1.0268,2,true,1.1083,1.0625,0.9848,9.3,2],["330090","Arnot Ogden Medical Center","Elmira","Upstate",803,16056.66,0.9923,2,true,0.93,0.963,0.9824,-0.6,1],["330250","The University Of Vermont Health Network  - Champl","Plattsburgh","Upstate",1812,15967.09,1.0048,3,true,0.8624,1.052,1.0019,-1.0,1],["330261","Phelps Hospital","Sleepy Hollow","Downstate suburbs",1551,15910.61,0.9317,3,true,0.9538,0.8914,0.9297,-2.5,2],["330151","St James Hospital","Hornell","Upstate",129,15908.67,1.0312,3,true,1.026,1.0114,1.0562,0.1,2],["330181","Glen Cove Hospital","Glen Cove","Downstate suburbs",1284,15691.2,0.9397,4,true,0.8207,0.9051,0.9972,-3.4,2],["330049","Northern Dutchess Hospital","Rhinebeck","Upstate",974,15649.36,0.9815,4,true,0.9122,0.9984,0.9693,-1.8,1],["330158","Good Samaritan Hospital Of Suffern","Suffern","Downstate suburbs",3083,15600.05,1.0314,2,true,1.1515,1.0782,1.0597,10.8,2],["330115","Oneida Health","Oneida","Upstate",287,15565.6,1.0551,4,true,1.0252,1.1031,1.0369,0.6,1],["330164","Highland Hospital","Rochester","Upstate",1723,15550.47,1.0322,2,true,1.0308,1.0273,1.0239,1.0,1],["330259","Mercy Medical Center","Rockville Centre","Downstate suburbs",1663,15274.29,0.9466,2,true,0.9448,0.9805,0.983,-1.3,2],["330203","Crouse Hospital","Syracuse","Upstate",2619,15222.04,1.0532,2,true,1.1096,1.0084,1.0847,3.7,1],["330238","Nicholas H Noyes Memorial Hospital","Dansville","Upstate",155,15156.4,0.9886,3,true,1.003,0.9925,0.9702,0.0,2],["330331","Plainview Hospital","Plainview","Downstate suburbs",3043,15104.48,0.9964,3,true,0.8837,0.9921,1.0277,-4.0,2],["330208","St John's Riverside Hospital","Yonkers","Downstate suburbs",1873,14966.63,1.0044,3,true,1.0757,1.1035,0.9643,3.2,1],["330096","Jones Memorial Hospital","Wellsville","Upstate",221,14941.64,0.9538,4,true,0.8816,0.9957,0.984,-0.0,2],["330104","Nyack Hospital","Nyack","Downstate suburbs",2548,14792.25,1.0805,2,true,1.139,0.9452,1.0591,5.7,0],["330307","Cayuga Medical Center At Ithaca","Ithaca","Upstate",717,14791.79,0.9621,3,true,0.937,0.9736,0.9937,-0.9,2],["330180","Samaritan Hospital","Troy","Upstate",1446,14670.3,0.9263,3,true,0.9399,0.9343,0.8889,-3.3,1],["330215","Rome Memorial Hospital, Inc","Rome","Upstate",463,14660.45,1.0207,2,true,1.0264,1.0297,1.006,0.4,0],["330045","Huntington Hospital","Huntington","Downstate suburbs",5970,14642.59,0.9734,3,true,1.076,0.9488,1.0283,0.4,0],["330086","Montefiore Mount Vernon Hospital","Mount Vernon","Downstate suburbs",107,14479.8,0.969,2,false,0.969,null,null,null,1],["330044","Wynn Hospital","Utica","Upstate",3533,14475.32,1.0137,2,true,1.0152,1.0178,1.0506,1.2,1],["330019","New York Community Hospital Of Brooklyn, Inc.","Brooklyn","NYC",2226,14384.17,1.1778,1,true,1.1519,1.2419,1.1396,11.9,0],["330011","Our Lady Of Lourdes Memorial Hospital, Inc","Binghamton","Upstate",986,14205.84,1.0263,2,true,1.0648,0.9994,1.0032,0.9,3],["330162","Northern Westchester Hospital","Mount Kisco","Downstate suburbs",1658,14052.52,1.0221,3,true,1.0448,0.9371,1.0162,-0.4,1],["330102","Kenmore Mercy Hospital","Kenmore","Upstate",570,14028.54,1.0289,3,true,1.0784,0.9996,1.0485,0.6,1],["330107","Peconic Bay Medical Center","Riverhead","Downstate suburbs",3478,13948.19,0.993,3,true,0.9564,1.0977,0.9879,-0.5,0],["330229","Brooks-Tlc Hospital System, Inc","Dunkirk","Upstate",109,13881.06,0.996,4,true,0.9788,1.0024,1.0069,null,3],["330264","St Luke's Cornwall Hospital","Newburgh","Upstate",1579,13845.99,1.0398,3,true,1.0937,1.0355,1.0109,3.0,1],["330267","Hudson Valley Hospital Center","Cortlandt Manor","Downstate suburbs",2126,13804.5,0.9301,4,true,0.8692,0.9868,0.9919,-3.9,2],["330246","St Charles Hospital","Port Jefferson","Downstate suburbs",1409,13760.96,0.9009,3,true,0.8496,0.9481,0.9606,-2.2,1],["330226","Unity Hospital Of Rochester","Rochester","Upstate",1598,13752.57,1.1007,2,true,1.1524,1.1027,1.136,5.7,1],["330386","Garnet Health  Medical Center Catskills","Harris","Upstate",577,13697.53,1.0092,2,true,1.0131,1.0274,0.9872,0.3,0],["330211","Claxton-Hepburn Medical Center","Ogdensburg","Upstate",143,13489.17,null,null,null,null,null,null,null,null],["330065","Niagara Falls Memorial Medical Center","Niagara Falls","Upstate",126,13418.55,1.0071,2,true,0.9749,1.0401,0.9608,0.1,3],["330276","Nathan Littauer Hospital","Gloversville","Upstate",216,13218.03,0.9894,3,true,0.9523,0.9694,1.0465,-0.2,1],["330222","Saratoga Hospital","Saratoga Springs","Upstate",1581,13210.68,0.9931,4,true,1.0174,0.9386,1.1008,0.0,2],["330085","Aurelia Osborn Fox Memorial Hospital","Oneonta","Upstate",406,13173.35,1.0159,3,true,1.0155,1.0478,0.9843,0.4,1],["330218","Oswego Hospital","Oswego","Upstate",421,12979.21,1.0284,4,true,1.0705,1.0143,1.0003,1.1,1],["330073","United Memorial Medical Center","Batavia","Upstate",379,12902.41,1.0491,3,true,1.0603,1.0379,1.0492,0.9,0],["330058","Geneva General Hospital","Geneva","Upstate",385,12853.09,1.0088,2,true,1.0371,1.0807,1.0358,1.0,1],["330047","St Mary's Healthcare","Amsterdam","Upstate",349,12732.39,1.0064,3,true,1.0101,0.9818,1.0274,-0.0,0],["330094","Columbia Memorial Hospital","Hudson","Upstate",592,12730.01,1.0064,2,true,0.9996,1.0346,0.962,0.1,1],["330332","St Joseph Hospital","Bethpage","Downstate suburbs",2317,12629.84,0.9879,3,true,1.0306,0.9694,0.9665,-0.5,2],["330188","Mount St Mary's Hospital And Health Center","Lewiston","Upstate",364,12551.84,1.0543,4,true,1.1262,1.0124,1.0242,0.8,0],["330191","Glens Falls Hospital","Glens Falls","Upstate",1782,12508.69,0.9734,3,true,0.9652,0.9338,0.9121,-2.8,0],["330224","Healthalliance Hospital Marys Avenue Campus","Kingston","Upstate",1683,12480.19,1.0405,2,true,0.9975,1.0196,0.9091,0.0,1],["330273","Putnam Hospital Center","Carmel","Downstate suburbs",732,12407.13,0.9679,4,true,0.9629,0.968,0.9046,-1.0,2],["330103","Olean General Hospital","Olean","Upstate",831,12177.62,1.0171,1,true,1.0076,1.0371,1.0573,1.0,1],["330197","Canton-Potsdam Hospital","Potsdam","Upstate",658,12035.48,1.0234,4,true,0.9941,1.076,0.9717,0.5,1],["330401","St Catherine Of Siena Hospital Medical Center","Smithtown","Downstate suburbs",3290,12006.31,0.8898,3,true,0.8722,0.8527,0.9796,-7.2,1],["330175","Guthrie Cortland Regional Medical Center","Cortland","Upstate",445,11989.19,1.026,3,true,1.0072,1.0916,0.9793,1.0,1],["330135","Bon Secours Community Hospital","Port Jervis","Upstate",454,11731.56,1.032,2,true,0.9509,1.068,1.0772,0.8,0],["330205","St Anthony Community Hospital","Warwick","Downstate suburbs",280,11680.63,0.9399,4,true,0.8859,0.9856,1.032,-1.0,2],["330074","F F Thompson Hospital","Canandaigua","Upstate",393,11466.64,1.0714,3,true,1.0294,1.1586,1.0263,1.5,1],["330265","Clifton Springs Hospital And Clinic","Clifton Springs","Upstate",105,11466.42,1.0522,3,false,1.085,1.0195,null,0.1,1],["330235","Auburn  Community  Hospital","Auburn","Upstate",834,11367.19,1.0783,2,true,1.0666,1.1023,1.0322,3.3,1],["330406","Sunnyview Hospital And Rehabilitation Center","Schenectady","Upstate",218,11365.36,null,null,null,null,null,null,null,null],["330277","Corning Hospital","Corning","Upstate",601,11351.03,1.0288,3,true,1.0032,1.0999,0.9832,1.1,1],["330239","Upmc Chautauqua At Wca","Jamestown","Upstate",571,11224.06,0.9949,3,true,1.0234,0.984,1.0234,0.0,3],["330030","Newark-Wayne Community Hospital","Newark","Upstate",430,10688.8,1.0921,3,true,1.1873,1.0356,1.0533,1.7,0],["330111","Bertrand Chaffee Hospital","Springville","Upstate",32,10230.53,0.9947,3,false,0.9947,null,null,null,1]]};
+const LIVE_CSV = "https://raw.githubusercontent.com/meeetppatel/ny-hospital-cost-quality/main/tableau/hospital_cost_quality.csv";
+const LIVE_COMMITS = "https://api.github.com/repos/meeetppatel/ny-hospital-cost-quality/commits?path=tableau/hospital_cost_quality.csv&per_page=1";
+const REGIONS = [{k:"all", label:"All NY"}, {k:"nyc", label:"NYC", v:"NYC"}, {k:"sub", label:"Downstate suburbs", v:"Downstate suburbs"}, {k:"up", label:"Upstate", v:"Upstate"}];
+const VOLS = [0, 250, 500, 1000];
+const CONDS = {all:"All conditions", pn:"Pneumonia", hf:"Heart failure", copd:"COPD"};
+const QUAD = {best:"Paid less, fewer readmissions", paidbetter:"Paid more, fewer readmissions", cheapworse:"Paid less, more readmissions", worst:"Paid more, more readmissions"};
+const COLS = [{k:"name", label:"Hospital"}, {k:"region", label:"Region", cls:"hide-s"}, {k:"star", label:"Rating", num:true}, {k:"idx", label:"Paid vs. typical", num:true, cls:"hide-s"}, {k:"m", label:"Readmissions vs. exp.", num:true}, {k:"excess", label:"Excess / yr", num:true, cls:"hide-s"}];
+const DEFAULTS = {region:"all", stars:[], vol:500, cond:"all", quad:null, h:null, sort:"m", dir:1};
+
+let DATA = SNAP.rows.map(r => ({ccn:r[0], name:r[1], city:r[2], region:r[3], dis:r[4], pay:r[5], readm:r[6], star:r[7], core:r[8], pn:r[9], hf:r[10], copd:r[11], excess:r[12], miss:r[13]}));
+let SOURCE = {kind:"saved", date:SNAP.meta.saved};
+let S = readState();
+let lastW = 0;
+const CACHE = new Map();
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})){
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids){ if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+function sv(tag, attrs, text){ const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+
+/* ---------- statistics ---------- */
+function lgamma(z){ const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgamma(1 - z); z -= 1; let x = c[0]; for (let i = 1; i < g + 2; i++) x += c[i] / (z + i); const t = z + g + 0.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x); }
+function betacf(x, a, b){ const MAXIT = 300, EPS = 3e-14, FP = 1e-300; let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < FP) d = FP; d = 1 / d; let h = d;
+  for (let m = 1; m <= MAXIT; m++){ const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < FP) d = FP; c = 1 + aa / c; if (Math.abs(c) < FP) c = FP; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < EPS) break; } return h; }
+function ibeta(x, a, b){ if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x)); return x < (a + 1) / (a + b + 2) ? bt * betacf(x, a, b) / a : 1 - bt * betacf(1 - x, b, a) / b; }
+function pearson(xs, ys){
+  const n = xs.length; if (n < 3) return {r:NaN, p:NaN, n};
+  let mx = 0, my = 0; for (let i = 0; i < n; i++){ mx += xs[i]; my += ys[i]; } mx /= n; my /= n;
+  let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < n; i++){ const dx = xs[i] - mx, dy = ys[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
+  const r = sxy / Math.sqrt(sxx * syy); if (!isFinite(r)) return {r:NaN, p:NaN, n};
+  const df = n - 2, rr = Math.min(r * r, 1 - 1e-15);
+  return {r, p:ibeta(df / (df + rr * df / (1 - rr)), df / 2, 0.5), n, slope:sxy / sxx, intercept:my - (sxy / sxx) * mx};
+}
+function quantile(arr, q){ const a = arr.filter(v => v != null && isFinite(v)).sort((x, y) => x - y); if (!a.length) return NaN; const pos = (a.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos); return a[lo] + (a[hi] - a[lo]) * (pos - lo); }
+const median = a => quantile(a, 0.5);
+
+/* ---------- formatting ---------- */
+const MINUS = "\u2212";
+const fmtR = r => !isFinite(r) ? "n/a" : (r < 0 ? MINUS : "") + Math.abs(r).toFixed(2);
+const pctOf = v => v == null || !isFinite(v) ? "n/a" : (v < 1 ? MINUS : v > 1 ? "+" : "") + Math.abs((v - 1) * 100).toFixed(1) + "%";
+const typOf = v => v == null || !isFinite(v) ? "n/a" : Math.abs(v - 1) < 0.005 ? "typical" : (v < 1 ? MINUS : "+") + Math.round(Math.abs(v - 1) * 100) + "%";
+const exOf = v => v == null ? "n/a" : v === 0 ? "0" : (v < 0 ? MINUS : "+") + Math.round(Math.abs(v));
+const enough = st => st.n >= 8 && isFinite(st.r);
+const sig = st => enough(st) && st.p < 0.05;
+const strength = st => !enough(st) ? "too few" : Math.abs(st.r) < 0.1 ? "no link" : Math.abs(st.r) < 0.3 ? "weak link" : Math.abs(st.r) < 0.5 ? "moderate link" : "strong link";
+function hash(s){ let h = 2166136261; for (const ch of s){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967295; }
+
+/* ---------- state ---------- */
+function readState(){
+  const q = new URLSearchParams(location.search), s = {...DEFAULTS, stars:[]};
+  if (REGIONS.some(r => r.k === q.get("region"))) s.region = q.get("region");
+  if (q.get("r")) s.stars = [...new Set(q.get("r").split(",").map(Number).filter(v => [1, 2, 3, 4, 5].includes(v)))].sort();
+  const v = Number(q.get("v")); if (q.get("v") !== null && VOLS.includes(v)) s.vol = v;
+  if (CONDS[q.get("m")]) s.cond = q.get("m");
+  if (QUAD[q.get("q")]) s.quad = q.get("q");
+  if (/^\d{6}$/.test(q.get("h") || "")) s.h = q.get("h");
+  if (COLS.some(c => c.k === q.get("s"))) s.sort = q.get("s");
+  if (q.get("d") === "-1") s.dir = -1;
+  return s;
+}
+function writeState(){
+  const q = new URLSearchParams();
+  if (S.region !== "all") q.set("region", S.region);
+  if (S.stars.length) q.set("r", S.stars.join(","));
+  if (S.vol !== 500) q.set("v", String(S.vol));
+  if (S.cond !== "all") q.set("m", S.cond);
+  if (S.quad) q.set("q", S.quad);
+  if (S.h) q.set("h", S.h);
+  if (S.sort !== "m") q.set("s", S.sort);
+  if (S.dir !== 1) q.set("d", "-1");
+  const qs = q.toString();
+  try { history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash); } catch (e) {}
+}
+function setState(p){ Object.assign(S, p); writeState(); render(); }
+const regionOf = k => REGIONS.find(r => r.k === k);
+const regionKeyOf = v => (REGIONS.find(r => r.v === v) || REGIONS[0]).k;
+const metric = (d, c = S.cond) => c === "all" ? d.readm : d[c];
+const inBase = (d, vol = S.vol, c = S.cond) => d.core === true && d.dis >= vol && d.readm != null && metric(d, c) != null;
+const byCcn = c => DATA.find(d => d.ccn === c);
+function typical(vol = S.vol){
+  const key = "t" + vol; if (CACHE.has(key)) return CACHE.get(key);
+  const t = {}; for (const r of ["NYC", "Downstate suburbs", "Upstate"]) t[r] = median(DATA.filter(d => d.region === r && d.core === true && d.dis >= vol && d.readm != null).map(d => d.pay));
+  CACHE.set(key, t); return t;
+}
+const idxOf = (d, vol = S.vol) => d.pay / typical(vol)[d.region];
+function quadOf(d, vol = S.vol, c = S.cond){ const i = idxOf(d, vol), m = metric(d, c); return i < 1 ? (m < 1 ? "best" : "cheapworse") : (m < 1 ? "paidbetter" : "worst"); }
+const F0 = (s = S) => DATA.filter(d => inBase(d, s.vol, s.cond) && (!regionOf(s.region).v || d.region === regionOf(s.region).v));
+const passRating = d => !S.stars.length || S.stars.includes(d.star);
+const passQuad = d => !S.quad || quadOf(d) === S.quad;
+function stats(rows, vol = S.vol, c = S.cond){
+  const sp = rows.filter(d => d.star != null);
+  const star = pearson(sp.map(d => d.star), sp.map(d => metric(d, c)));
+  const idx = pearson(rows.map(d => idxOf(d, vol)), rows.map(d => metric(d, c)));
+  const raw = pearson(rows.map(d => d.pay), rows.map(d => metric(d, c)));
+  const hi = sp.filter(d => d.star >= 3).map(d => metric(d, c)), lo = sp.filter(d => d.star <= 2).map(d => metric(d, c));
+  return {n:rows.length, med:median(rows.map(d => metric(d, c))), star, idx, raw, gap:hi.length >= 3 && lo.length >= 3 ? (median(lo) - median(hi)) * 100 : NaN};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const base = F0(), shown = base.filter(d => passRating(d) && passQuad(d)), A = stats(shown);
+  renderTake(stats(base.filter(passQuad)));
+  renderFilters();
+  renderKpis(A, base);
+  drawBars(base.filter(passQuad));
+  drawScatter(base);
+  renderTable(shown);
+}
+function renderTake(B){
+  let t;
+  if (!enough(B.star)) t = "Too few hospitals in this selection to compare.";
+  else if (!sig(B.star) && !sig(B.idx)) t = "In this selection, neither patient rating nor price clearly tracks readmissions.";
+  else if (!sig(B.star)) t = "In this selection, price tracks readmissions more clearly than patient rating.";
+  else if (B.star.r > 0) t = "In this selection, higher-rated hospitals readmit more patients.";
+  else { const ratio = Math.abs(B.star.r) / Math.max(Math.abs(B.idx.r), 0.01), h = Math.round(ratio * 2) / 2;
+    t = ratio >= 3 ? "Patient ratings track readmissions; price barely does." : ratio >= 1.5 ? "Patient ratings track readmissions about " + (h === 2 ? "twice" : h + " times") + " as strongly as price does." : "Patient ratings and price track readmissions about equally here."; }
+  $("take").textContent = t;
+  $("aboutTake").textContent = t + " Use the slicers, click the bars or a quadrant to filter, and pick any hospital in the table.";
+}
+function renderFilters(){
+  $("regionSeg").replaceChildren(...REGIONS.map(r => el("button", {type:"button", "aria-pressed":String(S.region === r.k), text:r.label, onclick:() => setState({region:r.k})})));
+  $("vol").replaceChildren(...VOLS.map(v => el("option", {value:String(v), selected:S.vol === v, text:"\u2265 " + v.toLocaleString("en-US")})));
+  $("cond").replaceChildren(...Object.entries(CONDS).map(([k, t]) => el("option", {value:k, selected:S.cond === k, text:t})));
+  const sel = S.h && byCcn(S.h);
+  if (document.activeElement !== $("search")) $("search").value = sel ? sel.name : "";
+  const chips = [];
+  if (S.stars.length) chips.push(el("button", {type:"button", class:"chip", "aria-label":"Remove rating filter", onclick:() => setState({stars:[]})}, "Rating: " + S.stars.map(s => s + "\u2605").join(", "), el("b", {text:"\u00d7"})));
+  if (S.quad) chips.push(el("button", {type:"button", class:"chip", "aria-label":"Remove quadrant filter", onclick:() => setState({quad:null})}, QUAD[S.quad], el("b", {text:"\u00d7"})));
+  const dirty = S.region !== "all" || S.vol !== 500 || S.cond !== "all" || S.stars.length || S.quad || S.h;
+  if (dirty) chips.push(el("button", {type:"button", class:"clear", text:"Clear all", onclick:() => { $("search").value = ""; setState({...DEFAULTS, stars:[]}); }}));
+  $("chips").replaceChildren(...chips);
+  const n = DATA.filter(d => inBase(d, S.vol, "all")).length;
+  $("status").textContent = (SOURCE.kind === "live" ? "Live · weekly export" + (SOURCE.date ? ", " + SOURCE.date : "") : "Saved copy · " + SOURCE.date) + " · " + n + " hospitals";
+  $("live").className = "live" + (SOURCE.kind === "live" ? " on" : "");
+}
+function kpi(label, value, word, caption, cls, tip){
+  return el("div", {class:"card kpi", title:tip}, el("div", {class:"l"}, el("span", {text:label})), el("div", {}, el("span", {class:"v " + (cls || ""), text:value}), word ? el("span", {class:"w", text:word}) : null), el("div", {class:"c", text:caption}));
+}
+function renderKpis(A, base){
+  const total = DATA.filter(d => inBase(d, S.vol, S.cond)).length;
+  const cs = S.cond === "all" ? "" : " (" + CONDS[S.cond].toLowerCase() + ")";
+  $("kpis").replaceChildren(
+    kpi("Hospitals", String(A.n), "", (A.n === total ? "all " : "of ") + total + " NY hospitals with \u2265" + S.vol.toLocaleString("en-US") + " discharges", "", "Hospitals matching every filter"),
+    kpi("Readmissions vs. expected" + cs, pctOf(A.med), "median", "0% = as many as expected for its patients", A.med < 1 ? "neg" : "pos", "CMS excess readmission ratio of the median hospital in the selection"),
+    kpi("Patient rating \u2194 readmissions", "r\u00a0" + fmtR(A.star.r), strength(A.star) + (enough(A.star) ? (sig(A.star) ? "" : ", not significant") : ""), isFinite(A.gap) ? "1\u20132\u2605 readmit " + Math.abs(A.gap).toFixed(1) + " pts " + (A.gap >= 0 ? "more" : "fewer") + " than 3\u20134\u2605" : "needs both 1\u20132\u2605 and 3\u20134\u2605 hospitals", "", "Pearson r across hospitals; negative = higher-rated hospitals readmit fewer"),
+    kpi("Price \u2194 readmissions, within region", "r\u00a0" + fmtR(A.idx.r), strength(A.idx) + (enough(A.idx) ? (sig(A.idx) ? "" : ", not significant") : ""), "raw payment r " + fmtR(A.raw.r) + ": the wage index hides it", "", "Payment compared with each region's typical hospital"));
+}
+let tipEl = null;
+function showTip(host, x, y, d){
+  if (!tipEl){ tipEl = el("div", {class:"tip", role:"tooltip"}); }
+  host.append(tipEl);
+  tipEl.replaceChildren(el("b", {text:d.name}), el("div", {}, el("span", {text:d.city + " \u00b7 " + d.region})),
+    el("div", {}, "Rating: " + (d.star == null ? "n/a" : d.star + "\u2605")), el("div", {}, "Readmissions vs. expected: " + pctOf(metric(d))),
+    el("div", {}, "Paid vs. regional typical: " + typOf(idxOf(d))), el("div", {}, "Excess readmissions / yr: " + exOf(d.excess)));
+  const w = host.clientWidth || 600, left = Math.min(Math.max(0, x + 12), w - 210);
+  tipEl.style.left = left + "px"; tipEl.style.top = Math.max(0, y - 10) + "px";
+}
+function hideTip(){ if (tipEl) tipEl.remove(); }
+function drawBars(rows){
+  const box = $("bars"), W = Math.max(240, box.clientWidth || 380), H = 214, m = {l:40, r:8, t:18, b:34};
+  const stars = [1, 2, 3, 4, 5].filter(s => rows.some(d => d.star === s));
+  if (!stars.length){ box.replaceChildren(el("p", {class:"hint", text:"No rated hospitals in this selection."})); return; }
+  const vals = stars.map(s => { const v = rows.filter(d => d.star === s).map(d => (metric(d) - 1) * 100); return {s, n:v.length, med:median(v)}; });
+  const ext = Math.max(4, ...vals.map(v => Math.abs(v.med))) * 1.25, Y = v => m.t + (ext - v) / (2 * ext) * (H - m.t - m.b);
+  const bw = (W - m.l - m.r) / stars.length, svg = sv("svg", {width:W, height:H, viewBox:"0 0 " + W + " " + H, role:"img", "aria-label":"Median readmissions versus expected by rating: " + vals.map(v => v.s + " stars " + pctOf(1 + v.med / 100)).join(", ")});
+  for (const t of [-ext * 0.8, -ext * 0.4, 0, ext * 0.4, ext * 0.8]){ const tv = Math.round(t); svg.append(sv("line", {x1:m.l, x2:W - m.r, y1:Y(tv), y2:Y(tv), stroke:tv === 0 ? "var(--muted)" : "var(--line)"})); svg.append(sv("text", {x:m.l - 6, y:Y(tv) + 4, "text-anchor":"end"}, (tv > 0 ? "+" : tv < 0 ? MINUS : "") + Math.abs(tv) + "%")); }
+  vals.forEach((v, i) => {
+    const on = !S.stars.length || S.stars.includes(v.s), x = m.l + i * bw + bw * 0.18, w = bw * 0.64, y = Math.min(Y(0), Y(v.med)), h = Math.max(1, Math.abs(Y(v.med) - Y(0)));
+    const g = sv("g", {role:"button", tabindex:"0", "aria-pressed":String(S.stars.includes(v.s)), "aria-label":v.s + " stars: median " + pctOf(1 + v.med / 100) + ", " + v.n + " hospitals. Toggle filter.", style:"cursor:pointer"});
+    g.append(sv("rect", {x:m.l + i * bw, y:m.t, width:bw, height:H - m.t - m.b, fill:"transparent"}));
+    g.append(sv("rect", {x, y, width:w, height:h, rx:3, style:"fill:" + (v.s >= 3 ? "var(--hi)" : "var(--lo)") + ";opacity:" + (on ? 0.95 : 0.25)}));
+    g.append(sv("text", {x:x + w / 2, y:v.med >= 0 ? y - 5 : y + h + 13, "text-anchor":"middle", style:"fill:var(--fg);font-weight:600;font-size:12px;opacity:" + (on ? 1 : 0.4)}, pctOf(1 + v.med / 100)));
+    g.append(sv("text", {x:x + w / 2, y:H - m.b + 15, "text-anchor":"middle", style:"fill:var(--fg)"}, v.s + "\u2605"));
+    g.append(sv("text", {x:x + w / 2, y:H - m.b + 28, "text-anchor":"middle"}, "n=" + v.n));
+    const toggle = () => setState({stars:S.stars.includes(v.s) ? S.stars.filter(s => s !== v.s) : [...S.stars, v.s].sort()});
+    g.addEventListener("click", toggle); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); } });
+    svg.append(g);
+  });
+  box.replaceChildren(svg);
+}
+function drawScatter(base){
+  const box = $("scatter"), W = Math.max(260, box.clientWidth || 640), H = 214, m = {l:58, r:10, t:8, b:30}; lastW = W;
+  if (base.length < 3){ box.replaceChildren(el("p", {class:"hint", text:"Too few hospitals in this selection."})); return; }
+  const iv = base.map(d => idxOf(d)), mv = base.map(d => metric(d));
+  const x0 = Math.min(0.8, ...iv) - 0.05, x1 = Math.max(1.25, ...iv) + 0.05, y0 = Math.min(0.85, ...mv) - 0.02, y1 = Math.max(1.15, ...mv) + 0.02;
+  const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const svg = sv("svg", {width:W, height:H, viewBox:"0 0 " + W + " " + H, role:"img", "aria-label":"Scatter of " + base.length + " hospitals: payment versus regional typical against readmissions versus expected"});
+  const quads = [["cheapworse", X(x0), Y(y1), X(1), Y(1)], ["worst", X(1), Y(y1), X(x1), Y(1)], ["best", X(x0), Y(1), X(1), Y(y0)], ["paidbetter", X(1), Y(1), X(x1), Y(y0)]];
+  for (const [q, ax, ay, bx, by] of quads){
+    const on = S.quad === q, cnt = base.filter(d => passRating(d) && quadOf(d) === q).length;
+    const g = sv("g", {role:"button", tabindex:"0", "aria-pressed":String(on), "aria-label":QUAD[q] + ": " + cnt + " hospitals. Toggle filter.", style:"cursor:pointer"});
+    g.append(sv("rect", {x:ax, y:ay, width:bx - ax, height:by - ay, style:"fill:" + (on ? "var(--accentbg)" : "transparent")}));
+    const top = q === "cheapworse" || q === "worst", left = q === "cheapworse" || q === "best";
+    g.append(sv("text", {x:left ? ax + 5 : bx - 5, y:top ? ay + 13 : by - 6, "text-anchor":left ? "start" : "end", style:"font-size:10.5px;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round;" + (on ? "fill:var(--accent);font-weight:700" : "")}, (W < 520 ? QUAD[q].replace(" readmissions", "") : QUAD[q]) + " (" + cnt + ")"));
+    const toggle = () => setState({quad:S.quad === q ? null : q});
+    g.addEventListener("click", toggle); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); } });
+    svg.append(g);
+  }
+  for (let t = Math.ceil(y0 * 10) / 10; t <= y1 + 1e-9; t = Math.round((t + 0.1) * 10) / 10) svg.append(sv("text", {x:m.l - 6, y:Y(t) + 4, "text-anchor":"end"}, (t < 1 ? MINUS : t > 1 ? "+" : "") + Math.round(Math.abs(t - 1) * 100) + "%"));
+  for (const t of (W < 520 ? [0.6, 1, 1.5, 2, 2.5] : [0.6, 0.8, 1, 1.25, 1.5, 2, 2.5])) if (t > x0 && t < x1) svg.append(sv("text", {x:X(t), y:H - m.b + 14, "text-anchor":"middle"}, typOf(t)));
+  svg.append(sv("text", {x:(m.l + W - m.r) / 2, y:H - 2, "text-anchor":"middle"}, "Medicare payment vs. regional typical \u2192"));
+  svg.append(sv("text", {x:11, y:(m.t + H - m.b) / 2, "text-anchor":"middle", transform:"rotate(-90 11 " + (m.t + H - m.b) / 2 + ")"}, "Readmissions vs. expected \u2192"));
+  svg.append(sv("line", {x1:X(1), x2:X(1), y1:m.t, y2:H - m.b, stroke:"var(--muted)", "stroke-dasharray":"4 4"}));
+  svg.append(sv("line", {x1:m.l, x2:W - m.r, y1:Y(1), y2:Y(1), stroke:"var(--muted)", "stroke-dasharray":"4 4"}));
+  const st = pearson(iv, mv);
+  if (enough(st)) svg.append(sv("line", {x1:X(x0), x2:X(x1), y1:Y(st.intercept + st.slope * x0), y2:Y(st.intercept + st.slope * x1), stroke:"var(--fg)", "stroke-width":"1.2", opacity:"0.35"}));
+  const order = [...base].sort((a, b) => (passRating(a) && passQuad(a)) - (passRating(b) && passQuad(b)) || (a.ccn === S.h) - (b.ccn === S.h));
+  for (const d of order){
+    const on = passRating(d) && passQuad(d), sel = d.ccn === S.h, cx = X(idxOf(d)), cy = Y(metric(d));
+    const c = sv("circle", {cx, cy, r:sel ? 7 : 4.4, "data-ccn":d.ccn, "data-on":on ? "1" : "0", style:"cursor:pointer;fill:" + (d.star == null ? "var(--mid)" : d.star >= 3 ? "var(--hi)" : "var(--lo)") + ";opacity:" + (on ? 0.9 : 0.14) + ";stroke:" + (sel ? "var(--fg)" : "var(--card)") + ";stroke-width:" + (sel ? 2.5 : 0.8)});
+    c.addEventListener("mouseenter", () => showTip(box, cx, cy, d)); c.addEventListener("mouseleave", hideTip);
+    c.addEventListener("click", e => { e.stopPropagation(); setState({h:S.h === d.ccn ? null : d.ccn}); });
+    svg.append(c);
+    if (sel){ const right = cx < W * 0.65; svg.append(sv("text", {x:cx + (right ? 10 : -10), y:cy - 9, "text-anchor":right ? "start" : "end", style:"fill:var(--fg);font-weight:600;paint-order:stroke;stroke:var(--card);stroke-width:4px"}, d.name.length > 32 ? d.name.slice(0, 30) + "\u2026" : d.name)); }
+  }
+  box.replaceChildren(svg);
+}
+function cellBar(v, cap, good){
+  const w = 60, mid = w / 2, len = Math.min(1, Math.abs(v) / cap) * (mid - 1);
+  const s = sv("svg", {width:w, height:10, viewBox:"0 0 " + w + " 10", "aria-hidden":"true"});
+  s.append(sv("rect", {x:0, y:4, width:w, height:2, style:"fill:var(--line)"}), sv("line", {x1:mid, x2:mid, y1:0, y2:10, stroke:"var(--muted)"}));
+  if (isFinite(v)) s.append(sv("rect", {x:v < 0 ? mid - len : mid, y:1, width:Math.max(1, len), height:8, rx:2, style:"fill:" + (good ? (v < 0 ? "var(--hi)" : "var(--lo)") : "var(--mid)")}));
+  return s;
+}
+function sortVal(d, k){ return k === "name" ? d.name : k === "region" ? d.region : k === "star" ? d.star : k === "idx" ? idxOf(d) : k === "m" ? metric(d) : d.excess; }
+function renderTable(rows){
+  const cols = COLS.filter(c => c.k !== "excess" || S.cond === "all");
+  const k = cols.some(c => c.k === S.sort) ? S.sort : "m";
+  const sorted = [...rows].sort((a, b) => { const x = sortVal(a, k), y = sortVal(b, k); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "string" ? x.localeCompare(y) : x - y) * S.dir; });
+  $("tt").textContent = rows.length + " hospitals" + (S.cond === "all" ? "" : " \u00b7 " + CONDS[S.cond].toLowerCase()) + " \u00b7 sorted by " + cols.find(c => c.k === k).label.toLowerCase() + (S.dir === 1 ? " (low to high)" : " (high to low)");
+  $("thead").replaceChildren(el("tr", {}, ...cols.map(c => el("th", {class:(c.num ? "num " : "") + (c.cls || ""), "aria-sort":c.k === k ? (S.dir === 1 ? "ascending" : "descending") : "none"},
+    el("button", {type:"button", onclick:() => setState({sort:c.k, dir:c.k === k ? -S.dir : (c.k === "star" ? -1 : 1)})}, c.label + (c.k === k ? (S.dir === 1 ? " \u25b2" : " \u25bc") : ""))))));
+  $("tbody").replaceChildren(...sorted.map(d => {
+    const iv = idxOf(d), mv = metric(d);
+    return el("tr", {"aria-selected":String(d.ccn === S.h), tabindex:"0", "data-ccn":d.ccn, onclick:() => setState({h:S.h === d.ccn ? null : d.ccn}), onkeydown:e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); setState({h:S.h === d.ccn ? null : d.ccn}); } }},
+      el("td", {class:"name"}, d.name, el("small", {text:d.city})),
+      el("td", {class:"hide-s", text:d.region}),
+      el("td", {class:"num", text:d.star == null ? "n/a" : d.star + "\u2605"}),
+      el("td", {class:"num hide-s"}, el("span", {class:"cellbar"}, el("span", {text:typOf(iv)}), cellBar((iv - 1) * 100, 60, false))),
+      el("td", {class:"num"}, el("span", {class:"cellbar"}, el("span", {text:pctOf(mv)}), cellBar((mv - 1) * 100, 15, true))),
+      S.cond === "all" ? el("td", {class:"num hide-s", text:exOf(d.excess)}) : null);
+  }));
+  renderSel(rows);
+}
+function renderSel(rows){
+  const d = S.h && byCcn(S.h), box = $("selStrip");
+  if (!d){ box.replaceChildren(); return; }
+  const peers = DATA.filter(p => p.region === d.region && inBase(p)), better = peers.filter(p => metric(p) < metric(d)).length;
+  const visible = rows.some(r => r.ccn === d.ccn);
+  box.replaceChildren(el("div", {class:"sel"}, el("b", {text:d.name}), el("span", {text:d.region + " \u00b7 " + (d.star == null ? "no rating" : d.star + "\u2605")}),
+    el("span", {text:"Readmissions " + pctOf(metric(d)) + " vs. expected"}), el("span", {text:"Paid " + typOf(idxOf(d)) + " vs. typical"}),
+    S.cond === "all" ? el("span", {text:d.excess == null ? "Excess per year: not published" : "About " + Math.round(Math.abs(d.excess)) + (d.excess < 0 ? " fewer" : " more") + " readmissions a year than expected" + (d.miss ? " (partial)" : "")}) : null,
+    inBase(d) ? el("span", {text:"#" + (better + 1) + " of " + peers.length + " in " + d.region + " on readmissions"}) : el("span", {text:"outside the current filters"}),
+    !visible ? el("span", {class:"hint", text:"(hidden by current filters)"}) : null,
+    el("button", {type:"button", class:"clear", text:"Clear", onclick:() => setState({h:null})})));
+}
+function renderAbout(){
+  const set = DATA.filter(d => inBase(d, 500, "all")), nyc = median(set.filter(d => d.region === "NYC").map(d => d.pay)), up = median(set.filter(d => d.region === "Upstate").map(d => d.pay));
+  $("limitList").replaceChildren(...[
+    "The sources cover different periods: " + SNAP.meta.periods + ".",
+    "Raw Medicare payment includes a regional wage index (median NYC hospital paid " + Math.round(100 * (nyc / up - 1)) + "% more than upstate), so payment is compared within region.",
+    "Correlations across hospitals; they do not show that raising ratings would lower readmissions.",
+    "The 500-discharge default is a judgment call; the slicer shows other cutoffs.",
+    "Region comes from the ZIP code; in Dec 2026 two Nassau County hospitals filed as Upstate were corrected."
+  ].map(t => el("li", {text:t})));
+  const A = stats(DATA.filter(d => inBase(d, 500, "all")), 500, "all"), P = SNAP.meta.published, f3 = v => (v < 0 ? MINUS : "") + Math.abs(v).toFixed(3);
+  $("check").textContent = "Check: on the default view this page computes r = " + f3(A.star.r) + " (rating) and " + f3(A.raw.r) + " (raw payment)" + (Math.abs(A.star.r - P.star) < 0.0006 && Math.abs(A.raw.r - P.cost) < 0.0006 ? ", matching the project's Python analysis." : "; the written analysis (" + P.date + ") had " + f3(P.star) + " and " + f3(P.cost) + ".");
+}
+
+/* ---------- theme ---------- */
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function currentTheme(){ const t = document.documentElement.getAttribute("data-theme"); if (t === "dark" || t === "light") return t; return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
+function paintThemeBtn(){
+  const next = currentTheme() === "dark" ? "light" : "dark", b = $("themeBtn");
+  b.innerHTML = next === "dark" ? MOON : SUN;
+  b.append(document.createTextNode(next === "dark" ? "Dark" : "Light"));
+  b.setAttribute("aria-label", "Switch to " + next + " theme");
+  b.title = "Switch to " + next + " theme";
+}
+$("themeBtn").addEventListener("click", () => {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("nyh-theme", next); } catch (e) {}
+  paintThemeBtn();
+});
+if (window.matchMedia) { const mq = matchMedia("(prefers-color-scheme: dark)"); if (mq.addEventListener) mq.addEventListener("change", paintThemeBtn); }
+paintThemeBtn();
+
+/* ---------- events ---------- */
+function pick(d){
+  const p = {h:d.ccn};
+  if (regionOf(S.region).v && d.region !== regionOf(S.region).v) p.region = regionKeyOf(d.region);
+  if (d.core === true && d.readm != null && d.dis < S.vol) p.vol = Math.max(...VOLS.filter(v => v <= d.dis));
+  if (S.stars.length && !S.stars.includes(d.star)) p.stars = [];
+  if (S.quad) p.quad = null;
+  $("searchErr").textContent = ""; setState(p);
+}
+function onSearch(){
+  const v = $("search").value.trim(), lc = v.toLowerCase(); $("searchErr").textContent = ""; if (!v) return;
+  const exact = DATA.find(d => d.name.toLowerCase() === lc); if (exact) return pick(exact);
+  const hits = DATA.filter(d => d.name.toLowerCase().includes(lc) || d.city.toLowerCase() === lc);
+  if (hits.length === 1) return pick(hits[0]);
+  $("searchErr").textContent = hits.length ? hits.length + " hospitals match; pick one from the list." : "No hospital matches \u201c" + v + "\u201d.";
+}
+$("search").addEventListener("change", onSearch);
+$("search").addEventListener("keydown", e => { if (e.key === "Enter") onSearch(); });
+$("search").addEventListener("input", () => { $("searchErr").textContent = ""; });
+$("vol").addEventListener("change", e => setState({vol:Number(e.target.value)}));
+$("cond").addEventListener("change", e => setState({cond:e.target.value}));
+$("aboutBtn").addEventListener("click", () => { renderAbout(); const d = $("about"); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); });
+$("export").addEventListener("click", () => {
+  const rows = F0().filter(d => passRating(d) && passQuad(d)), q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const lines = [["ccn", "hospital", "city", "region", "rating", "payment_per_stay", "payment_vs_regional_typical", "readmission_ratio_" + S.cond, "excess_readmissions_per_year", "quadrant"].join(",")];
+  for (const d of rows) lines.push([d.ccn, d.name, d.city, d.region, d.star ?? "", d.pay, idxOf(d).toFixed(3), metric(d), d.excess ?? "", QUAD[quadOf(d)]].map(q).join(","));
+  const url = URL.createObjectURL(new Blob([lines.join("\n")], {type:"text/csv"})), a = el("a", {href:url, download:"ny_hospitals.csv"}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+});
+$("names").replaceChildren(...[...DATA].sort((a, b) => a.name.localeCompare(b.name)).map(d => el("option", {value:d.name})));
+if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(() => { const w = $("scatter").clientWidth; if (w && Math.abs(w - lastW) > 4){ const base = F0(); drawBars(base.filter(passQuad)); drawScatter(base); } })).observe($("scatter"));
+
+/* ---------- data: saved copy first, then the live weekly export ---------- */
+function parseCSV(t){ const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < t.length; i++){ const c = t[i];
+    if (q){ if (c === '"'){ if (t[i + 1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ","){ row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r"){ if (c === "\r" && t[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; } else f += c; }
+  if (f !== "" || row.length){ row.push(f); rows.push(row); } return rows.filter(r => r.length > 1); }
+function fromExport(text){
+  const [h, ...rs] = parseCSV(text), ix = n => h.indexOf(n);
+  const need = ["ccn", "hospital_name", "city", "region", "total_discharges", "avg_payment_per_discharge", "readmission_ratio", "patient_satisfaction_star", "has_core_readmissions", "readm_pneumonia", "readm_heart_failure", "readm_copd", "excess_readmissions_per_year", "n_measures_missing_discharges"];
+  if (need.some(n => ix(n) < 0)) throw new Error("columns");
+  const num = v => v === "" || v == null ? null : Number(v), bool = v => v === "True" ? true : v === "False" ? false : null;
+  const out = rs.map(r => ({ccn:String(r[ix("ccn")]).padStart(6, "0"), name:r[ix("hospital_name")], city:r[ix("city")], region:r[ix("region")], dis:num(r[ix("total_discharges")]), pay:num(r[ix("avg_payment_per_discharge")]), readm:num(r[ix("readmission_ratio")]), star:num(r[ix("patient_satisfaction_star")]), core:bool(r[ix("has_core_readmissions")]), pn:num(r[ix("readm_pneumonia")]), hf:num(r[ix("readm_heart_failure")]), copd:num(r[ix("readm_copd")]), excess:num(r[ix("excess_readmissions_per_year")]), miss:num(r[ix("n_measures_missing_discharges")])}));
+  if (out.length < 100 || out.some(d => !["NYC", "Downstate suburbs", "Upstate"].includes(d.region) || !(d.pay > 0) || !(d.dis > 0))) throw new Error("values");
+  return out;
+}
+function loadLive(){
+  if (!/^https?:$/.test(location.protocol)) return;
+  let done = false; const timer = setTimeout(() => { done = true; }, 8000);
+  fetch(LIVE_CSV, {cache:"no-store"}).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.text(); }).then(t => {
+    if (done) return; DATA = fromExport(t); done = true; clearTimeout(timer); CACHE.clear(); SOURCE = {kind:"live", date:null}; render();
+    return fetch(LIVE_COMMITS).then(r => r.ok ? r.json() : null).then(j => { const iso = j && j[0] && j[0].commit && j[0].commit.committer && j[0].commit.committer.date; if (iso){ SOURCE.date = new Date(iso).toLocaleDateString("en-US", {month:"short", day:"numeric", year:"numeric"}); renderFilters(); } }).catch(() => {});
+  }).catch(() => { done = true; clearTimeout(timer); });
+}
+render();
+loadLive();
+</script>
+</body>
+</html>
