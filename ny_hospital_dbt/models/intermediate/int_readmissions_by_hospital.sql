@@ -30,6 +30,14 @@ select
     -- individual condition ratios kept for drill-down
     round(avg(case when measure_name='READM-30-PN-HRRP'  then excess_readmission_ratio end), 4) as readm_pneumonia,
     round(avg(case when measure_name='READM-30-HF-HRRP'  then excess_readmission_ratio end), 4) as readm_heart_failure,
-    round(avg(case when measure_name='READM-30-COPD-HRRP' then excess_readmission_ratio end), 4) as readm_copd
+    round(avg(case when measure_name='READM-30-COPD-HRRP' then excess_readmission_ratio end), 4) as readm_copd,
+    -- excess readmissions in people (CMS definition: (predicted - expected) rate x
+    -- discharges), per year of the measurement window. CMS suppresses the discharge
+    -- count on some rows, so this covers only measures where it is published.
+    round(
+        sum((predicted_readmission_rate - expected_readmission_rate) / 100 * number_of_discharges)
+        / nullif((max(date_diff(measure_end_date, measure_start_date, day)) + 1) / 365.25, 0)
+    , 1)                                                    as excess_readmissions_per_year,
+    countif(number_of_discharges is null)                   as n_measures_missing_discharges
 from readm
 group by ccn
