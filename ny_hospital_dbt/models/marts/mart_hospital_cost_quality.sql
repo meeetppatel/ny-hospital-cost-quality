@@ -37,9 +37,12 @@ select
     -- NYC five boroughs vs downstate suburbs (LI + lower Hudson) vs upstate,
     -- by ZIP3 prefix. Medicare per-DRG payment is wage-index adjusted, so region
     -- is a key confound to control when comparing raw cost across the state.
+    -- 110 = western Nassau (Manhasset, New Hyde Park). It was missing from both
+    -- downstate lists, so two large Long Island hospitals fell through to 'Upstate'
+    -- (fixed Dec 2026; see docs/data_quality_findings.md).
     case
         when substr(cost.zip_code, 1, 3) in ('100','101','102','103','104','111','112','113','114','116') then 'NYC'
-        when substr(cost.zip_code, 1, 3) in ('105','106','107','108','109','115','117','118','119') then 'Downstate suburbs'
+        when substr(cost.zip_code, 1, 3) in ('105','106','107','108','109','110','115','117','118','119') then 'Downstate suburbs'
         else 'Upstate'
     end                                     as region,
 
@@ -54,6 +57,8 @@ select
     readm.readm_pneumonia,
     readm.readm_heart_failure,
     readm.readm_copd,
+    readm.excess_readmissions_per_year,
+    readm.n_measures_missing_discharges,
     (readm.n_core_measures = 3)             as has_core_readmissions,
 
     -- secondary quality
