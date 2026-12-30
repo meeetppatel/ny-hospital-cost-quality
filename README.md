@@ -8,16 +8,20 @@ numbers current.
 ## Key finding
 
 Across 90 New York hospitals, patient-satisfaction ratings track 30-day
-readmission performance (r = -0.40, p < 0.001). Medicare payment per discharge
-does not (r = -0.06, not significant). Patient experience carries a real quality
-signal; the price tag does not.
+readmissions about twice as strongly as price does: r = -0.40 (p < 0.001) for
+ratings versus r = -0.20 for Medicare payment compared within each region.
+Statewide, raw payment looks unrelated (r = -0.06) only because Medicare's wage
+index raises NYC pay; within regions, hospitals paid more readmit slightly fewer
+patients — a weak link, not significant at the default cutoff (p = 0.06) but
+significant at most others. Patient experience is the stronger, cheaper signal.
 
 *(Figures from the November 2026 automated refresh. This is a live pipeline — see
 the note at the end.)*
 
-[Live dashboard (Tableau Public)](https://public.tableau.com/app/profile/meet.patel5823/viz/NYHospitalcostquality/Dashboard1)
+**[Interactive dashboard](https://meeetppatel.github.io/ny-hospital-cost-quality/)**
  · [One-page findings memo](docs/findings_memo.md)
  · [Refreshable Excel report](excel/NY_Hospital_Cost_Quality.xlsx)
+ · [Tableau version](https://public.tableau.com/app/profile/meet.patel5823/viz/NYHospitalcostquality/Dashboard1)
 
 ## Why I built it
 
@@ -37,7 +41,7 @@ modeling, testing, analysis, visualization, and automation.
 - **Warehouse:** Google BigQuery
 - **Modeling:** dbt (staging → intermediate → marts), dbt_utils, 13 data-quality tests
 - **Analytics:** correlation and significance testing, volume-weighting, confound analysis
-- **BI:** Tableau (interactive dashboard), Excel + Power Query (refreshable)
+- **BI:** interactive cross-filtering web dashboard (HTML/JS on GitHub Pages, live-connected to the weekly export), Tableau, Excel + Power Query (refreshable)
 - **Automation:** GitHub Actions (weekly scheduled run)
 - **AI in the loop:** LLM-based test-failure triage (classification only, human-reviewed)
 
@@ -60,7 +64,7 @@ CMS Medicare cost CSV (cost) ────┼─► Python ingest ─► BigQuery
                                                mart_hospital_cost_quality
                                                          │
                             ┌────────────────────────────┼───────────────────────┐
-                        13 dbt tests              Tableau dashboard        Excel + Power Query
+                        13 dbt tests       web dashboard + Tableau        Excel + Power Query
 ```
 
 A separate, optional module unifies eight hospital price-transparency files into
@@ -78,13 +82,15 @@ it's kept out of the default build — details under "Price transparency" below.
 ## Data quality as a deliverable
 
 Most portfolio projects use pre-cleaned data. This one loads data raw and
-documents 10 real data-quality problems with evidence in
+documents 12 real data-quality problems with evidence in
 [`docs/data_quality_findings.md`](docs/data_quality_findings.md), including:
 
 - Three different hospital-ID schemes across sources (CCN vs NPI vs EIN) — the core join problem.
 - 36% of readmission values and 87% of HCAHPS rows are structurally suppressed by CMS.
 - Three incompatible price-file formats (tall CSV, a 3,700-column wide CSV, nested JSON) unified into one schema.
 - Character-encoding bugs and a UTF-8 BOM that surfaced two steps from its cause.
+- A derived region label that put two large Long Island hospitals "Upstate" — caught after publication and corrected, with the before/after numbers logged.
+- A `SAFE_CAST` that silently turned every `MM/DD/YYYY` measurement date into NULL — the same function that correctly handles `N/A` was hiding a real parsing error.
 
 ## Testing, automation, and AI
 
@@ -97,11 +103,12 @@ documents 10 real data-quality problems with evidence in
 
 - Cost is the volume-weighted average Medicare payment across a hospital's real case mix.
 - Quality is the risk-adjusted 30-day excess readmission ratio (1.0 = as expected).
-- Correlations use `scipy.stats.pearsonr`. Robustness is checked within each region: the satisfaction link reproduces significantly in NYC (r = -0.61) and the downstate suburbs (r = -0.50), and is flat upstate (r = -0.07), where hospitals cluster too tightly to show it — so it isn't a pure geography artifact. Full write-up: [`docs/analysis_findings.md`](docs/analysis_findings.md).
+- Correlations use `scipy.stats.pearsonr`. Robustness is checked within each region: the satisfaction link reproduces significantly in NYC (r = -0.61) and the downstate suburbs (r = -0.51), and is flat upstate (r = -0.05), where hospitals cluster too tightly to show it — so it isn't a pure geography artifact. Full write-up: [`docs/analysis_findings.md`](docs/analysis_findings.md).
+- Payment is compared with each region's typical hospital, because raw Medicare payment carries the wage index. The rating link holds at every volume cutoff from 0 to 2,000 discharges (r = -0.35 to -0.43, always p < 0.005); the within-region payment link stays weak (r = -0.20 to -0.38). The dashboard lets you move the cutoff yourself.
 
-**Honest caveat (stated, not buried):** raw cost differs about 89% between NYC and
+**Honest caveat (stated, not buried):** raw cost differs about 92% between NYC and
 upstate hospitals largely because of Medicare's geographic wage index, not
-efficiency ($29,531 vs $15,600 median per discharge). The high-cost, worse-outcome
+efficiency ($29,531 vs $15,386 median per discharge). The high-cost, worse-outcome
 cluster is concentrated in NYC safety-net hospitals serving more complex patients.
 This is not evidence that they are wasteful, and the README does not claim it is.
 
@@ -134,7 +141,9 @@ llm_triage.py                                     LLM test-failure triage (human
 export_for_tableau.py                             mart → CSV for Tableau and Excel
 audit_pipeline.py                                 end-to-end pipeline audit
 .github/workflows/weekly_refresh.yml              weekly automation
-docs/                                             memo, data-quality doc, analysis, triage log
+docs/                                             memo, data-quality doc, analysis, triage log;
+                                                  index.html = the published dashboard (GitHub Pages)
+dashboard/                                        dashboard source, build script and tests
 tableau/, excel/                                  dashboard workbook + refreshable report
 ```
 

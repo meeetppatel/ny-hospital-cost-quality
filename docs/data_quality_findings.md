@@ -235,6 +235,49 @@ table keyed on the known source file, rather than relying on in-table identity.
 
 ---
 
+## Finding 11 — Derived region label was wrong for two large Long Island hospitals
+
+**Severity: Medium (found Dec 2026, after publication)**
+
+Region is not in the source data; the mart derives it from the first three digits of
+the ZIP code. The downstate list was missing prefix `110` (western Nassau), so
+North Shore University Hospital (Manhasset, 11030; 12,259 discharges) and Long Island
+Jewish Medical Center (New Hyde Park, 11040; 10,061 discharges) fell through to
+`Upstate`. It was caught by listing the cities in each region while building the
+explore dashboard — two Nassau towns appeared in the Upstate list.
+
+**Impact:** Regional robustness numbers were off (suburbs n=27 r=-0.50 → n=29 r=-0.51;
+upstate n=38 r=-0.07 → n=36 r=-0.05; NYC-vs-upstate median cost gap +89% → +92%). The
+statewide headline (r = -0.40) does not use region and was unaffected.
+
+**Handling:** Added `110` to the Downstate suburbs list in
+`mart_hospital_cost_quality.sql` and corrected the docs. Remaining judgment call, not
+a bug: Orange County is split by ZIP (Middletown and Warwick are suburbs via `109`;
+Newburgh and Port Jervis are upstate via `125`/`127`).
+
+---
+
+## Finding 12 — `SAFE_CAST` silently blanked every measurement date
+
+**Severity: Low for the headline, High as a lesson (found Dec 2026)**
+
+CMS publishes measure dates as `MM/DD/YYYY` (e.g. `07/01/2021`). Three staging models
+(`stg_hospital_readmissions`, `stg_hospital_complications`, `stg_hospital_hcahps`)
+converted them with `safe_cast(start_date as date)`, but BigQuery only casts
+`YYYY-MM-DD` strings, so `SAFE_CAST` returned NULL for every row instead of failing.
+Nothing downstream used the dates until the dashboard needed the measurement window
+to turn three years of excess readmissions into a per-year figure.
+
+**Impact:** No published number changed. The dates were unusable, and no test
+noticed because none checked them — the same `SAFE_CAST` that correctly turns `N/A`
+into NULL (Finding 4) also hid a real parsing error.
+
+**Handling:** Replaced with `safe.parse_date('%m/%d/%Y', ...)` in all three models.
+Recommended follow-up: a `not_null` test on the date columns, so a format change
+fails loudly next time.
+
+---
+
 ## Summary of planned handling (feeds dbt staging design)
 
 1. Rename all IDs to `ccn`; standardize field names to snake_case.

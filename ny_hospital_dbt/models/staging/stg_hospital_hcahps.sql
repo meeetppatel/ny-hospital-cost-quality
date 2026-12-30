@@ -40,8 +40,9 @@ renamed as (
         end                                      as is_suppressed,
         nullif(trim(patient_survey_star_rating_footnote), '') as star_rating_footnote,
 
-        safe_cast(start_date as date)            as measure_start_date,
-        safe_cast(end_date as date)              as measure_end_date
+        -- dates arrive as MM/DD/YYYY; safe_cast(... as date) silently returned NULL (Finding 12)
+        safe.parse_date('%m/%d/%Y', start_date)            as measure_start_date,
+        safe.parse_date('%m/%d/%Y', end_date)              as measure_end_date
 
     from source
 
