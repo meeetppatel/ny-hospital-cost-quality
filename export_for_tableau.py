@@ -35,7 +35,14 @@ df = c.query(f"""
         patient_safety_psi90,
         mortality_30_pneumonia,
         has_core_readmissions,
-        (total_discharges >= 500 AND has_core_readmissions) AS is_analytic
+        (total_discharges >= 500 AND has_core_readmissions) AS is_analytic,
+        -- condition-level ratios for the explore dashboard (appended last so
+        -- existing Tableau / Power Query column positions don't move)
+        readm_pneumonia,
+        readm_heart_failure,
+        readm_copd,
+        excess_readmissions_per_year,
+        n_measures_missing_discharges
     FROM `{P}.analytics.mart_hospital_cost_quality`
     ORDER BY avg_payment_per_discharge DESC
 """).to_dataframe()
