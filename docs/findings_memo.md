@@ -5,14 +5,15 @@
 **Date:** November 23, 2026
 **Data:** CMS Hospital Compare + Medicare inpatient payment (November 2026 refresh)
 
-*Snapshot note: figures below are from the November 2026 refresh (satisfaction r = −0.40, p < 0.001; cost r = −0.06). The pipeline refreshes weekly and the exact coefficient drifts, but the conclusion — satisfaction signals quality, cost does not — is unchanged.*
+*Snapshot note: figures below are from the November 2026 refresh (satisfaction r = −0.40, p < 0.001; payment r = −0.20 within region, −0.06 raw). The pipeline refreshes weekly and the exact coefficients drift, but the conclusion — satisfaction is a much stronger quality signal than price — is unchanged.*
 
 ---
 
 **Bottom line:** When choosing or steering patients toward hospitals, **patient
-experience is a usable signal of clinical quality — and price is not.** Across 90
-New York hospitals, hospitals patients rate highly readmit measurably fewer
-patients, while hospitals that cost more per stay are no better on outcomes.
+experience is a usable signal of clinical quality — and a much stronger one than
+price.** Across 90 New York hospitals, hospitals patients rate highly readmit
+measurably fewer patients. Paying more buys at most a slightly lower readmission
+rate, and that only shows up once hospitals are compared within the same region.
 
 ## The question
 
@@ -37,28 +38,32 @@ readmission measures to compare reliably.
   star rating correlates with its readmission performance at **r = −0.40
   (p < 0.001)** — higher satisfaction, fewer readmissions. The relationship
   reproduces independently and significantly in NYC (r = −0.61) and the downstate
-  suburbs (r = −0.50); upstate it is flat, where hospitals cluster too tightly to
+  suburbs (r = −0.51); upstate it is flat, where hospitals cluster too tightly to
   show a relationship — so the signal is not a pure artifact of geography.
-- **Cost does not.** Medicare payment per discharge has **no meaningful relationship
-  with readmissions (r = −0.06, not significant).** Paying more buys no better
-  outcomes.
+- **Price is a weak signal at best.** Statewide, Medicare payment per discharge
+  shows almost no relationship with readmissions (r = −0.06), but that is partly the
+  wage index: NYC hospitals are paid more for the same care. Comparing each hospital
+  with its own region's typical payment, hospitals paid more readmit slightly fewer
+  patients (r = −0.20; p = 0.06 at the 500-discharge cutoff, significant at most
+  other cutoffs) — about half the strength of the rating link.
 
 In short: a hospital's patient reviews carry real information about its clinical
-quality; its price tag does not.
+quality; its price tag carries much less.
 
 ## Recommendation
 
 Use **patient-experience scores as a quality screen** when building networks or
 steering patients — they are public, cheap to obtain, and genuinely predictive.
-Do **not** treat higher per-stay cost as a proxy for better care. The lowest-cost
-quartile of NY hospitals includes many that outperform far more expensive peers on
-readmissions (22 hospitals are simultaneously below-median cost and better than
-expected on outcomes).
+Do **not** treat higher per-stay cost as a reliable proxy for better care. Compared
+within their own region (so the wage index doesn't drive it), the 16 hospitals below
+the regional medians on both payment and readmissions are paid about 14% less than
+typical, while the 18 above both are paid about 24% more — a 44% payment gap for
+worse outcomes.
 
 ## Limitations (read before acting)
 
-- **Price ≠ efficiency across regions.** Medicare pays NYC hospitals **~89% more
-  per discharge than upstate** ($29,531 vs $15,600 median) largely because of the
+- **Price ≠ efficiency across regions.** Medicare pays NYC hospitals **~92% more
+  per discharge than upstate** ($29,531 vs $15,386 median) largely because of the
   federal *geographic wage index*, not inefficiency. Cross-region cost comparisons
   reflect labor costs and patient complexity as much as care. The high-cost /
   worse-outcome cluster is concentrated in NYC safety-net hospitals serving sicker,
